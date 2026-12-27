@@ -19,6 +19,8 @@ def create_app(config_name="development"):
     db.init_app(app)
     migrate.init_app(app, db)
 
+    from . import models  # noqa: F401
+
     from .api import bp as api_bp
     app.register_blueprint(api_bp)
 
