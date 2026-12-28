@@ -4,6 +4,10 @@ import os
 class Config:
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-me")
     JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "dev-jwt-secret-change-me")
+    JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
+    JWT_ACCESS_TOKEN_EXPIRES_MINUTES = int(
+        os.getenv("JWT_ACCESS_TOKEN_EXPIRES_MINUTES", "15")
+    )
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
 
