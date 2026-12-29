@@ -14,3 +14,16 @@ class User(db.Model):
 
     def check_password(self, candidate_password: str) -> bool:
         return check_password_hash(self.password_hash, candidate_password)
+
+
+class SideJob(db.Model):
+    __tablename__ = "side_jobs"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    client_name = db.Column(db.String(255), nullable=False)
+    job_title = db.Column(db.String(255), nullable=False)
+    pay_amount = db.Column(db.Numeric(10, 2), nullable=False)
+    due_date = db.Column(db.Date, nullable=True)
+    status = db.Column(db.String(50), nullable=False, default="scheduled", server_default="scheduled")
+    created_at = db.Column(db.DateTime, nullable=False, server_default=db.func.now())
