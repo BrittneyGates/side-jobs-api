@@ -1,0 +1,270 @@
+BASE_URL placeholder represents the local Flask server (port 5005).
+
+=== 1. Register & Login Users ===
+
+curl -i -X POST <BASE_URL>/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"email": "owner@example.com", "password": "<password>"}'
+HTTP/1.1 201 CREATED
+{
+  "created_at": "2026-12-29T22:12:00Z",
+  "email": "owner@example.com",
+  "id": 8,
+  "role": "user"
+}
+
+curl -i -X POST <BASE_URL>/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"email": "other@example.com", "password": "<password>"}'
+HTTP/1.1 201 CREATED
+{
+  "created_at": "2026-12-29T22:12:00Z",
+  "email": "other@example.com",
+  "id": 9,
+  "role": "user"
+}
+
+curl -i -X POST <BASE_URL>/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email": "owner@example.com", "password": "<password>"}'
+HTTP/1.1 200 OK
+{
+  "access_token": "<OWNER_TOKEN>",
+  "token_type": "bearer"
+}
+
+curl -i -X POST <BASE_URL>/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email": "other@example.com", "password": "<password>"}'
+HTTP/1.1 200 OK
+{
+  "access_token": "<OTHER_TOKEN>",
+  "token_type": "bearer"
+}
+
+curl -i -X POST <BASE_URL>/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email": "usera@example.com", "password": "<password>"}'
+HTTP/1.1 200 OK
+{
+  "access_token": "<ADMIN_TOKEN>",
+  "token_type": "bearer"
+}
+
+=== 2. Create Jobs (as owner) ===
+
+Created jobs 28, 29, and 30 owned by user_id 8 (owner@example.com).
+(Job 29 was subsequently deleted in step 4.)
+
+=== 3. Read, Update & Ownership Checks ===
+
+curl -i <BASE_URL>/jobs/28 \
+  -H "Authorization: Bearer <OWNER_TOKEN>"
+HTTP/1.1 200 OK
+{
+  "client_name": "Sunset Plaza",
+  "created_at": "2026-12-29T22:12:01Z",
+  "due_date": "2027-03-01",
+  "id": 28,
+  "job_title": "Sealcoat front lot",
+  "pay_amount": "500.00",
+  "status": "completed",
+  "user_id": 8
+}
+
+curl -i -X PATCH <BASE_URL>/jobs/28 \
+  -H "Authorization: Bearer <OWNER_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"status": "completed", "pay_amount": "500.00"}'
+HTTP/1.1 200 OK
+{
+  "client_name": "Sunset Plaza",
+  "created_at": "2026-12-29T22:12:01Z",
+  "due_date": "2027-03-01",
+  "id": 28,
+  "job_title": "Sealcoat front lot",
+  "pay_amount": "500.00",
+  "status": "completed",
+  "user_id": 8
+}
+
+curl -i <BASE_URL>/jobs/28 \
+  -H "Authorization: Bearer <OTHER_TOKEN>"
+HTTP/1.1 404 NOT FOUND
+{
+  "code": "not_found",
+  "message": "Job not found."
+}
+
+curl -i -X PATCH <BASE_URL>/jobs/28 \
+  -H "Authorization: Bearer <OTHER_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"status": "completed"}'
+HTTP/1.1 404 NOT FOUND
+{
+  "code": "not_found",
+  "message": "Job not found."
+}
+
+=== 4. Delete & Ownership Checks ===
+
+curl -i -X DELETE <BASE_URL>/jobs/29 \
+  -H "Authorization: Bearer <OWNER_TOKEN>"
+HTTP/1.1 204 NO CONTENT
+
+curl -i <BASE_URL>/jobs/29 \
+  -H "Authorization: Bearer <OWNER_TOKEN>"
+HTTP/1.1 404 NOT FOUND
+{
+  "code": "not_found",
+  "message": "Job not found."
+}
+
+curl -i -X DELETE <BASE_URL>/jobs/30 \
+  -H "Authorization: Bearer <OTHER_TOKEN>"
+HTTP/1.1 404 NOT FOUND
+{
+  "code": "not_found",
+  "message": "Job not found."
+}
+
+curl -i <BASE_URL>/jobs/30 \
+  -H "Authorization: Bearer <OTHER_TOKEN>"
+HTTP/1.1 404 NOT FOUND
+{
+  "code": "not_found",
+  "message": "Job not found."
+}
+
+=== 5. Validation & Auth Failures ===
+
+curl -i -X POST <BASE_URL>/jobs \
+  -H "Content-Type: application/json" \
+  -d '{"client_name": "Oak Hill", "job_title": "Patch", "pay_amount": "150.00", "due_date": "2027-04-01"}'
+HTTP/1.1 401 UNAUTHORIZED
+{
+  "code": "missing_token",
+  "message": "Authorization header must be 'Bearer <token>'."
+}
+
+curl -i -X POST <BASE_URL>/jobs \
+  -H "Authorization: Bearer <OWNER_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"job_title": "Patch", "pay_amount": "150.00"}'
+HTTP/1.1 400 BAD REQUEST
+{
+  "code": "validation_error",
+  "message": "client_name is required."
+}
+
+curl -i -X PATCH <BASE_URL>/jobs/28 \
+  -H "Authorization: Bearer <OWNER_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"status": "unknown_status"}'
+HTTP/1.1 400 BAD REQUEST
+{
+  "code": "validation_error",
+  "message": "status must be one of: scheduled, in_progress, completed, paid."
+}
+
+=== 6. Admin Protection (GET /me-test) ===
+
+curl -i <BASE_URL>/me-test
+HTTP/1.1 401 UNAUTHORIZED
+{
+  "code": "missing_token",
+  "message": "Authorization header must be 'Bearer <token>'."
+}
+
+curl -i <BASE_URL>/me-test \
+  -H "Authorization: Bearer <OWNER_TOKEN>"
+HTTP/1.1 403 FORBIDDEN
+{
+  "code": "forbidden",
+  "message": "Admin access required."
+}
+
+curl -i <BASE_URL>/me-test \
+  -H "Authorization: Bearer <ADMIN_TOKEN>"
+HTTP/1.1 200 OK
+{
+  "role": "admin",
+  "user_id": 3
+}
+
+=== 7. Pagination (GET /jobs as owner) ===
+
+curl -i <BASE_URL>/jobs \
+  -H "Authorization: Bearer <OWNER_TOKEN>"
+HTTP/1.1 200 OK
+{
+  "items": [
+    {
+      "client_name": "Sunset Plaza",
+      "created_at": "2026-12-29T22:12:01Z",
+      "due_date": "2027-03-01",
+      "id": 28,
+      "job_title": "Sealcoat front lot",
+      "pay_amount": "500.00",
+      "status": "completed",
+      "user_id": 8
+    },
+    {
+      "client_name": "Riverbend Park",
+      "created_at": "2026-12-29T22:12:01Z",
+      "due_date": "2027-03-10",
+      "id": 30,
+      "job_title": "ADA stencil repaint",
+      "pay_amount": "360.00",
+      "status": "scheduled",
+      "user_id": 8
+    }
+  ],
+  "page": 1,
+  "pages": 1,
+  "per_page": 10,
+  "total": 2
+}
+
+curl -i "<BASE_URL>/jobs?page=1&per_page=2" \
+  -H "Authorization: Bearer <OWNER_TOKEN>"
+HTTP/1.1 200 OK
+{
+  "items": [
+    {
+      "client_name": "Sunset Plaza",
+      "created_at": "2026-12-29T22:12:01Z",
+      "due_date": "2027-03-01",
+      "id": 28,
+      "job_title": "Sealcoat front lot",
+      "pay_amount": "500.00",
+      "status": "completed",
+      "user_id": 8
+    },
+    {
+      "client_name": "Riverbend Park",
+      "created_at": "2026-12-29T22:12:01Z",
+      "due_date": "2027-03-10",
+      "id": 30,
+      "job_title": "ADA stencil repaint",
+      "pay_amount": "360.00",
+      "status": "scheduled",
+      "user_id": 8
+    }
+  ],
+  "page": 1,
+  "pages": 1,
+  "per_page": 2,
+  "total": 2
+}
+
+curl -i "<BASE_URL>/jobs?page=2&per_page=2" \
+  -H "Authorization: Bearer <OWNER_TOKEN>"
+HTTP/1.1 200 OK
+{
+  "items": [],
+  "page": 2,
+  "pages": 1,
+  "per_page": 2,
+  "total": 2
+}
